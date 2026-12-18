@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN_MASJID
+  SUPER_ADMIN
+}
+
+enum MasjidStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum ContentStatus {
+  ACTIVE
+  CANCELLED
+  MODERATED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  isActive     Boolean   @default(true)
+  masjidId     Int?
+  masjid       Masjid?   @relation(fields: [masjidId], references: [id])
+  donations    Donasi[]
+  createdAt    DateTime  @default(now())
+}
+
+model Masjid {
+  id           Int           @id @default(autoincrement())
+  name         String
+  address      String
+  city         String
+  description  String?
+  logoUrl      String?
+  bankInfo     String?
+  status       MasjidStatus  @default(PENDING)
+  admins       User[]
+  kajianList   Kajian[]
+  pengumuman   Pengumuman[]
+  donasiList   Donasi[]
+  createdAt    DateTime      @default(now())
+}
+
+model Kajian {
+  id             Int           @id @default(autoincrement())
+  masjidId       Int
+  masjid         Masjid        @relation(fields: [masjidId], references: [id])
+  title          String
+  ustadzName     String
+  theme          String
+  dateTime       DateTime
+  locationDetail String?
+  posterUrl      String?
+  materiFileUrl  String?
+  status         ContentStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+}
+
+model Pengumuman {
+  id          Int           @id @default(autoincrement())
+  masjidId    Int
+  masjid      Masjid        @relation(fields: [masjidId], references: [id])
+  title       String
+  content     String
+  status      ContentStatus @default(ACTIVE)
+  publishedAt DateTime      @default(now())
+}
+
+model Donasi {
+  id            Int           @id @default(autoincrement())
+  masjidId      Int
+  masjid        Masjid        @relation(fields: [masjidId], references: [id])
+  userId        Int?
+  user          User?         @relation(fields: [userId], references: [id])
+  donorName     String
+  amount        Decimal       @db.Decimal(12, 2)
+  campaignTitle String
+  paymentMethod String
+  paymentStatus PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+}
