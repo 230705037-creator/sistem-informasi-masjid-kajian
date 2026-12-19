@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const db = readDb();
+  const db = await readDb();
   const masjidMap = new Map(db.masjid.map((m) => [m.id, m]));
 
   const items = db.donasi
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
 
   const amount = Number(body.amount);
   if (!body.masjid_id || !amount || amount < 1000) {
@@ -63,6 +63,6 @@ export async function POST(req: NextRequest) {
   };
 
   db.donasi.unshift(item);
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ donasi: item }, { status: 201 });
 }

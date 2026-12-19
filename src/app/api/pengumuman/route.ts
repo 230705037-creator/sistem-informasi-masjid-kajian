@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   const masjidId = searchParams.get("masjid_id") ?? "";
   const includeAll = searchParams.get("all") === "true";
 
-  const db = readDb();
+  const db = await readDb();
   const masjidMap = new Map(db.masjid.map((m) => [m.id, m]));
 
   const items = db.pengumuman
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const resolvedMasjidId =
     String(body.masjid_id ?? "").trim() || user.masjid_id || db.masjid[0]?.id || "";
   const item = {
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   }
 
   db.pengumuman.unshift(item);
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ pengumuman: item }, { status: 201 });
 }
 
@@ -61,7 +61,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const target = db.pengumuman.find((p) => p.id === body.id);
   if (!target) {
     return NextResponse.json({ error: "Pengumuman tidak ditemukan." }, { status: 404 });
@@ -75,6 +75,6 @@ export async function PATCH(req: NextRequest) {
     target.status = body.status;
   }
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ pengumuman: target });
 }

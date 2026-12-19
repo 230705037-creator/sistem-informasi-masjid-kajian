@@ -8,7 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
   }
 
-  const db = readDb();
+  const db = await readDb();
   const rows = db.donasi.filter((d) => d.masjid_id === user.masjid_id);
 
   const header = "ID,Nama Donatur,Program,Nominal,Metode,Status,Tanggal\n";

@@ -8,7 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
   }
 
-  const db = readDb();
+  const db = await readDb();
   const masjidMap = new Map(db.masjid.map((m) => [m.id, m.name]));
 
   const admins = db.users
@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const { id, is_active } = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const target = db.users.find((u) => u.id === id && u.role === "admin_masjid");
   if (!target) {
     return NextResponse.json({ error: "Akun admin tidak ditemukan." }, { status: 404 });
@@ -53,6 +53,6 @@ export async function PATCH(req: NextRequest) {
     created_at: new Date().toISOString(),
   });
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ ok: true, is_active: target.is_active });
 }

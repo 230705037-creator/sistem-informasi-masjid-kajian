@@ -1642,7 +1642,14 @@ export default function HomePage() {
         {activeTab === "panduan_ibadah" && <PanduanIbadah />}
 
         {/* TAB: CMS MEDIA */}
-        {activeTab === "cms_media" && canViewStats && <MediaCMS />}
+        {activeTab === "cms_media" && canViewStats && user && (
+          <MediaCMS
+            masjids={allMasjidList}
+            role={user.role === "admin_masjid" ? "admin_masjid" : "super_admin"}
+            userMasjidId={user.masjid_id}
+            onSaved={loadData}
+          />
+        )}
 
       </main>
 

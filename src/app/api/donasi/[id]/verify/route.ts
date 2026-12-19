@@ -26,7 +26,7 @@ export async function PATCH(
     );
   }
 
-  const db = readDb();
+  const db = await readDb();
   const target = db.donasi.find((d) => d.id === id);
   if (!target) {
     return NextResponse.json(
@@ -40,6 +40,6 @@ export async function PATCH(
   target.verified_at = new Date().toISOString();
   target.verification_note = body.note ? String(body.note).trim() : null;
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ donasi: target });
 }

@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDb();
   const kajian = db.kajian.find((k) => k.id === id);
   if (!kajian) {
     return NextResponse.json({ error: "Materi tidak ditemukan." }, { status: 404 });

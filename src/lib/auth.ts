@@ -9,7 +9,7 @@ export async function getSessionUser(): Promise<User | null> {
   const userId = cookieStore.get(SESSION_COOKIE)?.value;
   if (!userId) return null;
 
-  const db = readDb();
+  const db = await readDb();
   const user = db.users.find((u) => u.id === userId && u.is_active);
   return user ?? null;
 }

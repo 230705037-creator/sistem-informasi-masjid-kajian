@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const q = searchParams.get("q")?.toLowerCase() ?? "";
   const includeAll = searchParams.get("all") === "true";
 
-  const db = readDb();
+  const db = await readDb();
   const masjidMap = new Map(db.masjid.map((m) => [m.id, m]));
 
   const items = db.kajian
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const id = generateId("k");
   const resolvedMasjidId =
     String(body.masjid_id ?? "").trim() || user.masjid_id || db.masjid[0]?.id || "";
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
   }
 
   db.kajian.unshift(newKajian);
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ kajian: newKajian }, { status: 201 });
 }
 
@@ -90,7 +90,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const target = db.kajian.find((k) => k.id === body.id);
   if (!target) {
     return NextResponse.json({ error: "Kajian tidak ditemukan." }, { status: 404 });
@@ -115,6 +115,6 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ kajian: target });
 }

@@ -5,11 +5,27 @@ import {
   Check,
   Copy,
   Image as ImageIcon,
+  Save,
   Sparkles,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
+
+type Role = "admin_masjid" | "super_admin";
+
+interface MasjidItem {
+  id: string;
+  name: string;
+  qris_image_url?: string;
+}
+
+interface MediaCMSProps {
+  masjids: MasjidItem[];
+  role: Role;
+  userMasjidId: string | null;
+  onSaved: () => Promise<void>;
+}
 
 type MediaCategory =
   | "POSTER_KAJIAN"
@@ -32,8 +48,22 @@ const CATEGORIES: { value: MediaCategory; label: string }[] = [
   { value: "LOGO_MASJID", label: "Logo Masjid" },
 ];
 
-export default function MediaCMS() {
+export default function MediaCMS({
+  masjids,
+  role,
+  userMasjidId,
+  onSaved,
+}: MediaCMSProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const qrisInputRef = useRef<HTMLInputElement | null>(null);
+  const editableMasjids =
+    role === "admin_masjid"
+      ? masjids.filter((masjid) => masjid.id === userMasjidId)
+      : masjids;
+  const [selectedMasjidId, setSelectedMasjidId] = useState("");
+  const [qrisImageUrl, setQrisImageUrl] = useState("");
+  const [savingQris, setSavingQris] = useState(false);
+  const [qrisError, setQrisError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<MediaCategory>("POSTER_KAJIAN");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -61,6 +91,65 @@ export default function MediaCMS() {
       sizeBytes: 382000,
     },
   ]);
+
+  const selectedMasjid = editableMasjids.find(
+    (masjid) => masjid.id === selectedMasjidId
+  );
+
+  React.useEffect(() => {
+    if (!editableMasjids.some((masjid) => masjid.id === selectedMasjidId)) {
+      setSelectedMasjidId(editableMasjids[0]?.id ?? "");
+    }
+  }, [editableMasjids, selectedMasjidId]);
+
+  React.useEffect(() => {
+    setQrisImageUrl(selectedMasjid?.qris_image_url ?? "");
+    setQrisError(null);
+  }, [selectedMasjid]);
+
+  const handleQrisFilePick = (file?: File) => {
+    if (!file) return;
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      file.size > 2 * 1024 * 1024
+    ) {
+      setQrisError("Pilih gambar PNG, JPG, atau WebP maksimal 2 MB.");
+      if (qrisInputRef.current) qrisInputRef.current.value = "";
+      return;
+    }
+
+    setQrisError(null);
+    const reader = new FileReader();
+    reader.onload = () => setQrisImageUrl(String(reader.result ?? ""));
+    reader.onerror = () => setQrisError("Gagal membaca file gambar QRIS.");
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveQris = async () => {
+    if (!selectedMasjid) return;
+    setSavingQris(true);
+    setQrisError(null);
+    try {
+      const response = await fetch("/api/masjid", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selectedMasjid.id,
+          qris_image_url: qrisImageUrl,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setQrisError(data.error || "Gagal menyimpan gambar QRIS.");
+        return;
+      }
+      await onSaved();
+    } catch {
+      setQrisError("Terjadi kesalahan saat menyimpan gambar QRIS.");
+    } finally {
+      setSavingQris(false);
+    }
+  };
 
   const handleFilePick = (file?: File) => {
     if (!file) return;
@@ -118,6 +207,113 @@ export default function MediaCMS() {
 
   return (
     <section className="space-y-6 animate-fade-in-up">
+      <div className="bg-white rounded-3xl p-6 border border-[#d4af37]/25 shadow-sm">
+        <div className="mb-5">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#b5952f] font-semibold">
+            Pengelolaan Pembayaran
+          </p>
+          <h2 className="text-2xl font-serif-luxury font-semibold text-[#022c22] mt-1">
+            QRIS Masjid
+          </h2>
+          <p className="text-sm text-slate-500 mt-1">
+            Pilih masjid untuk melihat, mengganti, atau menghapus QRIS yang ditampilkan kepada donatur.
+          </p>
+        </div>
+
+        {editableMasjids.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Tidak ada masjid yang dapat dikelola untuk akun ini.
+          </p>
+        ) : (
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-6">
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              {editableMasjids.map((masjid) => (
+                <button
+                  key={masjid.id}
+                  type="button"
+                  onClick={() => setSelectedMasjidId(masjid.id)}
+                  className={`w-full flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                    selectedMasjidId === masjid.id
+                      ? "border-emerald-700 bg-emerald-50"
+                      : "border-slate-200 hover:border-emerald-300"
+                  }`}
+                >
+                  <span className="text-sm font-semibold text-slate-800">
+                    {masjid.name}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      masjid.qris_image_url
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {masjid.qris_image_url ? "QRIS tersedia" : "Belum ada QRIS"}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {selectedMasjid && (
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <h3 className="font-semibold text-[#022c22]">
+                  {selectedMasjid.name}
+                </h3>
+                {qrisImageUrl ? (
+                  <div className="mt-3 flex flex-wrap items-start gap-4">
+                    <img
+                      src={qrisImageUrl}
+                      alt={`QRIS ${selectedMasjid.name}`}
+                      className="h-48 w-48 rounded-xl border border-slate-200 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQrisImageUrl("");
+                        if (qrisInputRef.current) qrisInputRef.current.value = "";
+                      }}
+                      className="text-sm text-red-700 hover:underline"
+                    >
+                      Hapus QRIS
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-500">
+                    Belum ada gambar QRIS tersimpan.
+                  </p>
+                )}
+                <label className="mt-4 block text-xs font-semibold text-slate-700">
+                  Unggah atau ganti gambar (PNG/JPG/WebP, maks. 2 MB)
+                  <input
+                    ref={qrisInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(event) =>
+                      handleQrisFilePick(event.currentTarget.files?.[0])
+                    }
+                    className="mt-2 block w-full text-xs text-slate-600"
+                  />
+                </label>
+                {qrisError && (
+                  <p role="alert" className="mt-3 text-sm text-red-700">
+                    {qrisError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSaveQris}
+                  disabled={savingQris}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  {savingQris ? "Menyimpan..." : "Simpan QRIS"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#b5952f] font-semibold flex items-center gap-1.5">

@@ -5,7 +5,7 @@ import { generateId, readDb, writeDb } from "@/lib/db";
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const includeAll = searchParams.get("all") === "true";
-  const db = readDb();
+  const db = await readDb();
 
   const masjid = includeAll
     ? db.masjid
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
 
   const masjidId = generateId("m");
   const newMasjid = {
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
 
   db.masjid.unshift(newMasjid);
   db.users.push(newAdmin);
-  writeDb(db);
+  await writeDb(db);
 
   return NextResponse.json({ masjid: newMasjid }, { status: 201 });
 }
@@ -67,7 +67,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const target = db.masjid.find((m) => m.id === body.id);
   if (!target) {
     return NextResponse.json({ error: "Masjid tidak ditemukan." }, { status: 404 });
@@ -130,6 +130,6 @@ export async function PATCH(req: NextRequest) {
     target.longitude = body.longitude !== "" && body.longitude !== null ? Number(body.longitude) : null;
   }
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ masjid: target });
 }

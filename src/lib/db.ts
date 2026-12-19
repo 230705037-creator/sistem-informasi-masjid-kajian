@@ -1,9 +1,13 @@
 import fs from "fs";
 import path from "path";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { Database } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "db.json");
+const versions = new WeakMap<Database, number>();
+let sqlClient: NeonQueryFunction<false, false> | undefined;
+let dbInitialization: Promise<void> | null = null;
 
 const SEED_DATA: Database = {
   users: [
@@ -178,7 +182,46 @@ const SEED_DATA: Database = {
   moderation_logs: [],
 };
 
-export function readDb(): Database {
+function getSqlClient(): NeonQueryFunction<false, false> | undefined {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) return undefined;
+  if (!sqlClient) sqlClient = neon(connectionString);
+  return sqlClient;
+}
+
+async function ensurePostgresTable() {
+  const sql = getSqlClient();
+  if (!sql) {
+    throw new Error("DATABASE_URL is required to use the PostgreSQL database.");
+  }
+
+  if (!dbInitialization) {
+    dbInitialization = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS app_state (
+          id TEXT PRIMARY KEY,
+          version BIGINT NOT NULL,
+          data JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        INSERT INTO app_state (id, version, data)
+        VALUES ('primary', 1, ${JSON.stringify(SEED_DATA)}::jsonb)
+        ON CONFLICT (id) DO NOTHING
+      `;
+    })();
+  }
+
+  try {
+    await dbInitialization;
+  } catch (error) {
+    dbInitialization = null;
+    throw error;
+  }
+}
+
+function readLocalDb(): Database {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -190,11 +233,71 @@ export function readDb(): Database {
   return JSON.parse(raw) as Database;
 }
 
-export function writeDb(db: Database): void {
+function writeLocalDb(db: Database): void {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf-8");
+}
+
+export async function readDb(): Promise<Database> {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("DATABASE_URL must be configured in production.");
+    }
+    return readLocalDb();
+  }
+
+  const sql = getSqlClient();
+  if (!sql) {
+    throw new Error("DATABASE_URL is required to use the PostgreSQL database.");
+  }
+  await ensurePostgresTable();
+  const rows = await sql`SELECT version, data FROM app_state WHERE id = 'primary'`;
+  const row = rows[0] as { version: number | string; data: Database | string } | undefined;
+  if (!row) {
+    throw new Error("PostgreSQL app_state row is missing after initialization.");
+  }
+
+  const db =
+    typeof row.data === "string"
+      ? (JSON.parse(row.data) as Database)
+      : (row.data as Database);
+  versions.set(db, Number(row.version));
+  return db;
+}
+
+export async function writeDb(db: Database): Promise<void> {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("DATABASE_URL must be configured in production.");
+    }
+    writeLocalDb(db);
+    return;
+  }
+
+  const sql = getSqlClient();
+  if (!sql) {
+    throw new Error("DATABASE_URL is required to use the PostgreSQL database.");
+  }
+  await ensurePostgresTable();
+  const expectedVersion = versions.get(db);
+  if (expectedVersion === undefined) {
+    throw new Error("Cannot persist a database snapshot without its version.");
+  }
+
+  const rows = await sql`
+    UPDATE app_state
+    SET data = ${JSON.stringify(db)}::jsonb,
+        version = version + 1,
+        updated_at = NOW()
+    WHERE id = 'primary' AND version = ${expectedVersion}
+    RETURNING version
+  `;
+  if (rows.length === 0) {
+    throw new Error("Database changed during this request; please retry.");
+  }
+  versions.set(db, Number(rows[0].version));
 }
 
 export function generateId(prefix: string): string {

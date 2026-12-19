@@ -7,7 +7,7 @@ export async function POST(
 ) {
   const { id } = await context.params;
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
 
   const target = db.donasi.find((d) => d.id === id);
   if (!target) {
@@ -30,6 +30,6 @@ export async function POST(
   }
   target.verification_note = null;
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ donasi: target });
 }
