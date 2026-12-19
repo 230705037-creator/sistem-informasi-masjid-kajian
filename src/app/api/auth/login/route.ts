@@ -1,15 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readDb } from "@/lib/db";
-import { SESSION_COOKIE } from "@/lib/auth";
+import { setSessionCookie } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 
 export async function POST(req: NextRequest) {
-  const { email, password } = await req.json();
+  const body = await req.json();
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const password = String(body.password ?? "");
+  if (!email || !password) {
+    return NextResponse.json(
+      { error: "Email dan kata sandi wajib diisi." },
+      { status: 400 }
+    );
+  }
+
   const db = await readDb();
   const user = db.users.find(
-    (u) => u.email === email && u.password_hash === password && u.is_active
+    (candidate) =>
+      candidate.email.toLowerCase() === email && candidate.is_active
   );
 
-  if (!user) {
+  if (!user || !(await verifyPassword(password, user.password_hash))) {
     return NextResponse.json(
       { error: "Email atau password salah, atau akun nonaktif." },
       { status: 401 }
@@ -26,12 +37,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  res.cookies.set(SESSION_COOKIE, user.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 7,
-  });
+  setSessionCookie(res, user.id);
 
   return res;
 }

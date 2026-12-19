@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { generateId, readDb, writeDb } from "@/lib/db";
+import { hashPassword } from "@/lib/password";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -15,8 +16,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getSessionUser();
+  if (!user || (user.role !== "admin_masjid" && user.role !== "super_admin")) {
+    return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+  }
+
   const body = await req.json();
   const db = await readDb();
+  const adminEmail = String(body.admin_email ?? "").trim().toLowerCase();
+  const adminPassword = String(body.admin_password ?? "");
 
   const masjidId = generateId("m");
   const newMasjid = {
@@ -35,18 +43,30 @@ export async function POST(req: NextRequest) {
     created_at: new Date().toISOString(),
   };
 
-  if (!newMasjid.name || !newMasjid.city || !body.admin_email) {
+  if (!newMasjid.name || !newMasjid.city || !adminEmail) {
     return NextResponse.json(
       { error: "Nama masjid, kota, dan email admin wajib diisi." },
       { status: 400 }
+    );
+  }
+  if (adminPassword.length < 8 || adminPassword.length > 128) {
+    return NextResponse.json(
+      { error: "Kata sandi admin harus terdiri dari 8–128 karakter." },
+      { status: 400 }
+    );
+  }
+  if (db.users.some((existingUser) => existingUser.email.toLowerCase() === adminEmail)) {
+    return NextResponse.json(
+      { error: "Email admin sudah terdaftar." },
+      { status: 409 }
     );
   }
 
   const newAdmin = {
     id: generateId("u"),
     name: String(body.admin_name ?? `Admin ${newMasjid.name}`).trim(),
-    email: String(body.admin_email).trim(),
-    password_hash: String(body.admin_password ?? "demo123"),
+    email: adminEmail,
+    password_hash: await hashPassword(adminPassword),
     role: "admin_masjid" as const,
     masjid_id: masjidId,
     is_active: true,

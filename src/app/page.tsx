@@ -27,6 +27,7 @@ import {
   Sparkles,
   TrendingUp,
   User as UserIcon,
+  UserPlus,
   XCircle,
 } from "lucide-react";
 
@@ -108,7 +109,13 @@ type TabKey =
 export default function HomePage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("kajian");
-  const [showLogin, setShowLogin] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [showPasswordDialog, setShowPasswordDialog] = useState(false);
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [masjidLogo, setMasjidLogo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -136,7 +143,11 @@ export default function HomePage() {
 
   // Login form
   const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("demo123");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [registerName, setRegisterName] = useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerPasswordConfirm, setRegisterPasswordConfirm] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Donasi form
@@ -161,6 +172,7 @@ export default function HomePage() {
   const [regDesc, setRegDesc] = useState("");
   const [regAdminName, setRegAdminName] = useState("");
   const [regAdminEmail, setRegAdminEmail] = useState("");
+  const [regAdminPassword, setRegAdminPassword] = useState("");
 
   // Admin Masjid form
   const [kajianTitle, setKajianTitle] = useState("");
@@ -226,22 +238,68 @@ export default function HomePage() {
   }, [adminMasjid]);
 
   const handleLogin = async (email: string, password: string) => {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      notify(data.error || "Gagal login.");
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "Gagal login.");
+        return;
+      }
+      setUser(data.user);
+      setAuthMode(null);
+      notify(`Berhasil masuk sebagai ${data.user.name} (${data.user.role})`);
+      if (data.user.role === "admin_masjid") setActiveTab("admin_masjid");
+      if (data.user.role === "super_admin") setActiveTab("super_admin");
+      loadData();
+    } catch {
+      notify("Tidak dapat menghubungi server. Coba lagi beberapa saat.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (registerPassword !== registerPasswordConfirm) {
+      notify("Konfirmasi kata sandi tidak cocok.");
       return;
     }
-    setUser(data.user);
-    setShowLogin(false);
-    notify(`Berhasil masuk sebagai ${data.user.name} (${data.user.role})`);
-    if (data.user.role === "admin_masjid") setActiveTab("admin_masjid");
-    if (data.user.role === "super_admin") setActiveTab("super_admin");
-    loadData();
+
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: registerName,
+          email: registerEmail,
+          password: registerPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "Pendaftaran gagal.");
+        return;
+      }
+
+      setLoginEmail(registerEmail.trim());
+      setLoginPassword("");
+      setRegisterName("");
+      setRegisterEmail("");
+      setRegisterPassword("");
+      setRegisterPasswordConfirm("");
+      setAuthMode("login");
+      notify("Akun berhasil dibuat. Silakan masuk.");
+    } catch {
+      notify("Tidak dapat menghubungi server. Coba lagi beberapa saat.");
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const handleSavePaymentSettings = async (e: React.FormEvent) => {
@@ -271,6 +329,41 @@ export default function HomePage() {
     setUser(null);
     setActiveTab("kajian");
     notify("Anda telah keluar.");
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmNewPassword) {
+      notify("Konfirmasi kata sandi baru tidak cocok.");
+      return;
+    }
+
+    setPasswordSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "Gagal mengubah kata sandi.");
+        return;
+      }
+
+      setShowPasswordDialog(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      notify("Kata sandi berhasil diperbarui.");
+    } catch {
+      notify("Tidak dapat menghubungi server. Coba lagi beberapa saat.");
+    } finally {
+      setPasswordSubmitting(false);
+    }
   };
 
   const handleDonate = async (e: React.FormEvent) => {
@@ -356,6 +449,7 @@ export default function HomePage() {
         description: regDesc,
         admin_name: regAdminName,
         admin_email: regAdminEmail,
+        admin_password: regAdminPassword,
       }),
     });
     const data = await res.json();
@@ -370,6 +464,7 @@ export default function HomePage() {
     setRegDesc("");
     setRegAdminName("");
     setRegAdminEmail("");
+    setRegAdminPassword("");
     notify("Pendaftaran masjid dikirim! Menunggu verifikasi Super Admin.");
     loadData();
   };
@@ -492,6 +587,12 @@ export default function HomePage() {
                   </span>
                 </span>
                 <button
+                  onClick={() => setShowPasswordDialog(true)}
+                  className="ml-1 text-emerald-200 hover:text-white text-xs"
+                >
+                  Ubah Kata Sandi
+                </button>
+                <button
                   onClick={handleLogout}
                   className="ml-2 text-emerald-200 hover:text-white flex items-center gap-1 text-xs"
                 >
@@ -499,12 +600,20 @@ export default function HomePage() {
                 </button>
               </div>
             ) : (
-              <button
-                onClick={() => setShowLogin(true)}
-                className="bg-white text-emerald-800 hover:bg-emerald-50 px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition"
-              >
-                <LogIn className="w-4 h-4" /> Masuk / Demo Akun
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setAuthMode("login")}
+                  className="bg-white text-emerald-800 hover:bg-emerald-50 px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition"
+                >
+                  <LogIn className="w-4 h-4" /> Masuk
+                </button>
+                <button
+                  onClick={() => setAuthMode("register")}
+                  className="bg-amber-400 text-emerald-950 hover:bg-amber-300 px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition"
+                >
+                  <UserPlus className="w-4 h-4" /> Daftar
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -1296,6 +1405,17 @@ export default function HomePage() {
                   className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   required
                 />
+                <input
+                  type="password"
+                  placeholder="Kata sandi Admin (minimal 8 karakter)"
+                  autoComplete="new-password"
+                  value={regAdminPassword}
+                  onChange={(e) => setRegAdminPassword(e.target.value)}
+                  minLength={8}
+                  maxLength={128}
+                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm md:col-span-2"
+                  required
+                />
               </div>
               <button
                 type="submit"
@@ -1681,75 +1801,192 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Login Modal */}
-      {showLogin && (
+      {/* Authentication Modal */}
+      {authMode && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Masuk ke SiMasjid</h2>
+              <h2 className="text-lg font-bold">
+                {authMode === "login" ? "Masuk ke SiMasjid" : "Daftar Akun Jamaah"}
+              </h2>
               <button
-                onClick={() => setShowLogin(false)}
+                onClick={() => setAuthMode(null)}
                 className="text-slate-400 hover:text-slate-700 text-sm"
               >
                 Tutup
               </button>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleLogin(loginEmail, loginPassword);
-              }}
-              className="space-y-3"
-            >
+            <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                aria-pressed={authMode === "login"}
+                className={`rounded-md py-2 text-sm font-semibold ${
+                  authMode === "login"
+                    ? "bg-white text-emerald-800 shadow-sm"
+                    : "text-slate-500"
+                }`}
+              >
+                Masuk
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                aria-pressed={authMode === "register"}
+                className={`rounded-md py-2 text-sm font-semibold ${
+                  authMode === "register"
+                    ? "bg-white text-emerald-800 shadow-sm"
+                    : "text-slate-500"
+                }`}
+              >
+                Daftar
+              </button>
+            </div>
+            {authMode === "login" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleLogin(loginEmail, loginPassword);
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="email"
+                  placeholder="Email"
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="Kata sandi"
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50"
+                >
+                  {authSubmitting ? "Memproses..." : "Masuk"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleRegister} className="space-y-3">
+                <input
+                  type="text"
+                  placeholder="Nama lengkap"
+                  autoComplete="name"
+                  value={registerName}
+                  onChange={(e) => setRegisterName(e.target.value)}
+                  maxLength={100}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  autoComplete="email"
+                  value={registerEmail}
+                  onChange={(e) => setRegisterEmail(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="Kata sandi (minimal 8 karakter)"
+                  autoComplete="new-password"
+                  value={registerPassword}
+                  onChange={(e) => setRegisterPassword(e.target.value)}
+                  minLength={8}
+                  maxLength={128}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="Ulangi kata sandi"
+                  autoComplete="new-password"
+                  value={registerPasswordConfirm}
+                  onChange={(e) => setRegisterPasswordConfirm(e.target.value)}
+                  minLength={8}
+                  maxLength={128}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  required
+                />
+                <p className="text-xs text-slate-500">
+                  Pendaftaran umum hanya membuat akun Jamaah. Hak Admin tidak dapat dipilih.
+                </p>
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50"
+                >
+                  {authSubmitting ? "Memproses..." : "Daftar"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+      {showPasswordDialog && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Ubah Kata Sandi</h2>
+              <button
+                type="button"
+                onClick={() => setShowPasswordDialog(false)}
+                className="text-slate-400 hover:text-slate-700 text-sm"
+              >
+                Tutup
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3">
               <input
-                type="email"
-                placeholder="Email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
+                type="password"
+                placeholder="Kata sandi saat ini"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
               <input
                 type="password"
-                placeholder="Password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Kata sandi baru (minimal 8 karakter)"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                minLength={8}
+                maxLength={128}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+              <input
+                type="password"
+                placeholder="Ulangi kata sandi baru"
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                minLength={8}
+                maxLength={128}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
               <button
                 type="submit"
-                className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 rounded-lg text-sm"
+                disabled={passwordSubmitting}
+                className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50"
               >
-                Masuk
+                {passwordSubmitting ? "Menyimpan..." : "Simpan Kata Sandi"}
               </button>
             </form>
-
-            <div className="pt-3 border-t border-slate-200 space-y-2">
-              <p className="text-xs font-semibold text-slate-500">
-                Login Cepat (Akun Demo):
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  onClick={() => handleLogin("jamaah@simasjid.id", "demo123")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200"
-                >
-                  <strong>Jamaah:</strong> jamaah@simasjid.id
-                </button>
-                <button
-                  onClick={() => handleLogin("admin.alikhlas@simasjid.id", "demo123")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900"
-                >
-                  <strong>Admin Masjid Al-Ikhlas:</strong> admin.alikhlas@simasjid.id
-                </button>
-                <button
-                  onClick={() => handleLogin("super@simasjid.id", "demo123")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900"
-                >
-                  <strong>Super Admin:</strong> super@simasjid.id
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
